@@ -1,3 +1,4 @@
+#include "chassis.h"
 #include "gimbal.h"
 
 #include <string.h>
@@ -16,7 +17,6 @@
  */
 
 #define GIMBAL_LOOP_HZ      125LL
-#define DJI_TX_ID           0x200U
 #define V_DES_ZERO          2048
 #define TEMP_TIMEOUT_VAL    2000U   /* 100 ms motor hardware comm timeout */
 #define MOTOR_MISS_MAX      6U      /* 48 ms missing feedback */
@@ -159,7 +159,6 @@ volatile GimbalStatus gimbal;
 
 static DmFb     dm_st[GIMBAL_AXES];
 static int16_t  dji_rpm[4];
-static bool     dji_seen;
 static AxisRun  run[GIMBAL_AXES];
 static RegXfer  rxfer;
 
@@ -207,11 +206,6 @@ static bool g_tx(uint32_t std_id, uint8_t dlc, uint32_t w2, uint32_t w3)
     gimbal.tx_retries += retries;
     if (!ok) gimbal.tx_fail_count++;
     return ok;
-}
-
-static void send_dji_zero(void)
-{
-    (void)g_tx(DJI_TX_ID, 8U, 0U, 0U);
 }
 
 static bool send_dm_mit(uint32_t ai, uint16_t p_des, uint16_t v_des,
@@ -278,8 +272,8 @@ static void drain_can1_rx(void)
                 s->rx_count++;
             }
         } else if (f.cid >= 0x201U && f.cid <= 0x204U) {
-            dji_seen = true;
             dji_rpm[f.cid - 0x201U] = (int16_t)(((uint16_t)f.data[2] << 8) | f.data[3]);
+            chassis_on_can1_rx(f.cid, f.data);
         }
     }
 }
@@ -479,7 +473,6 @@ void gimbal_init(void)
     memset(dji_rpm, 0, sizeof(dji_rpm));
     memset(run, 0, sizeof(run));
     rxfer = (RegXfer){0};
-    dji_seen = false;
 
     gimbal.phase = GIMBAL_PRECHECK;
     gimbal.fault = GIMBAL_FAULT_NONE;
@@ -537,8 +530,8 @@ void gimbal_tick(uint32_t tick, RcMode mode)
     /* Terminal / idle states */
     if (gimbal.phase == GIMBAL_STOPPED || gimbal.phase == GIMBAL_OFFLINE ||
         gimbal.phase == GIMBAL_FAULT) {
-        if (sub == 3U && dji_seen && can1_bus_ok()) {
-            send_dji_zero();
+        if (sub == 3U) {
+            chassis_tx_slot(tick, mode);
         }
         publish_gimbal_status();
         return;
@@ -569,7 +562,7 @@ void gimbal_tick(uint32_t tick, RcMode mode)
     /* ---- 1. PRECHECK ---- */
     if (gimbal.phase == GIMBAL_PRECHECK) {
         precheck_ticks++;
-        if (sub == 3U && dji_seen) send_dji_zero();
+        if (sub == 3U) chassis_tx_slot(tick, mode);
         if (precheck_ticks >= 20U && sub < GIMBAL_AXES) {
             if (!dm_st[sub].valid) {
                 send_dm_poll_status(sub);
@@ -617,7 +610,7 @@ void gimbal_tick(uint32_t tick, RcMode mode)
     /* ---- 2. REG_CHECK (non-blocking) ---- */
     if (gimbal.phase == GIMBAL_REG_CHECK) {
         static const uint8_t RIDS[6] = { 0x0AU, 0x15U, 0x16U, 0x17U, 0x09U, 0x50U };
-        if (sub == 3U && dji_seen) send_dji_zero();
+        if (sub == 3U) chassis_tx_slot(tick, mode);
         uint32_t ai = reg_axis_idx;
         uint8_t rid = RIDS[reg_step_idx];
         uint32_t val = 0U;
@@ -665,7 +658,7 @@ void gimbal_tick(uint32_t tick, RcMode mode)
 
     /* ---- 3. SET_TO (write 0x09 = 2000 / 100 ms & verify) ---- */
     if (gimbal.phase == GIMBAL_SET_TO) {
-        if (sub == 3U && dji_seen) send_dji_zero();
+        if (sub == 3U) chassis_tx_slot(tick, mode);
         uint32_t ai = reg_axis_idx;
         uint32_t val = 0U;
         if (reg_step_idx == 0U) {
@@ -698,7 +691,7 @@ void gimbal_tick(uint32_t tick, RcMode mode)
 
     /* ---- 4. ENABLE (prime zero-torque MIT then 0xFC enable) ---- */
     if (gimbal.phase == GIMBAL_ENABLE) {
-        if (sub == 3U && dji_seen) send_dji_zero();
+        if (sub == 3U) chassis_tx_slot(tick, mode);
         uint32_t ai = enable_axis_idx;
         /* Keep already-enabled axes fed with zero-torque hold while enabling next axis */
         for (uint32_t prev = 0; prev < ai; ++prev) {
@@ -762,7 +755,7 @@ void gimbal_tick(uint32_t tick, RcMode mode)
         }
 #endif
         if (sub == 3U) {
-            send_dji_zero();
+            chassis_tx_slot(tick, mode);
             publish_gimbal_status();
             return;
         }
@@ -978,7 +971,7 @@ void gimbal_tick(uint32_t tick, RcMode mode)
 
     /* ---- 6. DISABLING (non-blocking) ---- */
     if (gimbal.phase == GIMBAL_DISABLING) {
-        if (sub == 3U && dji_seen) send_dji_zero();
+        if (sub == 3U) chassis_tx_slot(tick, mode);
         for (uint32_t i = 0; i < GIMBAL_AXES; ++i) {
             if (dm_st[i].valid && dm_st[i].err == 0U) {
                 gimbal.disable_mask |= (1U << i);
@@ -1007,7 +1000,7 @@ void gimbal_tick(uint32_t tick, RcMode mode)
 
     /* ---- 7. RESTORE_TO (restore 0x09 timeout non-blockingly) ---- */
     if (gimbal.phase == GIMBAL_RESTORE_TO) {
-        if (sub == 3U && dji_seen) send_dji_zero();
+        if (sub == 3U) chassis_tx_slot(tick, mode);
         while (restore_axis_idx < GIMBAL_AXES && !(to_written_mask & (1U << restore_axis_idx))) {
             gimbal.timeout_restored_mask |= (1U << restore_axis_idx);
             restore_axis_idx++;
