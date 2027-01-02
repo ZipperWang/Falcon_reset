@@ -43,16 +43,22 @@
  *     - s2 == UP  (右上): 安全档，原位保持 (RC_MODE_GIMBAL_SAFE)
  *     - s2 == MID (右中): 控制云台 Yaw / Pitch1 / Pitch2 (RC_MODE_GIMBAL_CTRL)
  *     - s2 == DOWN(右下): 安全原位保持 (RC_MODE_GIMBAL_SAFE)
- *   s1 == DOWN(左下) 或 遥控离线:
+ *   s1 == DOWN(左下): 底盘控制
+ *     - s2 == UP  (右上): 底盘安全档，零电流保持 (RC_MODE_CHASSIS_SAFE)
+ *     - s2 == MID (右中): 底盘使能控制 (RC_MODE_CHASSIS_CTRL)
+ *     - s2 == DOWN(右下): 底盘安全档，零电流保持 (RC_MODE_CHASSIS_SAFE)
+ *   遥控离线:
  *     - 安全原位保持 (RC_MODE_SAFE_HOLD)
  */
 typedef enum {
-    RC_MODE_SAFE_HOLD   = 0,
-    RC_MODE_ARM_HOLD    = 1,
-    RC_MODE_ARM_DOF1    = 2,
-    RC_MODE_ARM_DOF2    = 3,
-    RC_MODE_GIMBAL_SAFE = 4,
-    RC_MODE_GIMBAL_CTRL = 5
+    RC_MODE_SAFE_HOLD    = 0,
+    RC_MODE_ARM_HOLD     = 1,
+    RC_MODE_ARM_DOF1     = 2,
+    RC_MODE_ARM_DOF2     = 3,
+    RC_MODE_GIMBAL_SAFE  = 4,
+    RC_MODE_GIMBAL_CTRL  = 5,
+    RC_MODE_CHASSIS_SAFE = 6,
+    RC_MODE_CHASSIS_CTRL = 7
 } RcMode;
 
 typedef struct {

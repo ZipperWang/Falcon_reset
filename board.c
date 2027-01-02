@@ -1,4 +1,5 @@
 #include "arm.h"
+#include "chassis.h"
 #include "firmware.h"
 #include "gimbal.h"
 #include "stm32h723xx.h"
@@ -562,7 +563,11 @@ static RcMode rc_compute_mode(void)
         if (rc.s2 == RC_SWITCH_MID)  return RC_MODE_GIMBAL_CTRL;
         return RC_MODE_GIMBAL_SAFE;
     }
-    /* 左下：安全原位保持 */
+    if (rc.s1 == RC_SWITCH_DOWN) {
+        /* 左下：控制底盘 (右上安全, 右中使能) */
+        if (rc.s2 == RC_SWITCH_MID)  return RC_MODE_CHASSIS_CTRL;
+        return RC_MODE_CHASSIS_SAFE;
+    }
     return RC_MODE_SAFE_HOLD;
 }
 
@@ -731,6 +736,7 @@ int main(void)
 
     can2_flush_rx();
     gimbal_init();
+    chassis_init();
     arm_init();
 
     uint32_t cycle_start = DWT->CYCCNT;

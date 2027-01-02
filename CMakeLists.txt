@@ -24,6 +24,7 @@ add_executable(mc02_merged
     arm.c
     arm_ik.c
     gimbal.c
+    chassis.c
     "${STARTUP}"
     "${SYSTEM}"
 )
@@ -44,7 +45,7 @@ set_target_properties(mc02_merged PROPERTIES
 target_include_directories(mc02_merged SYSTEM PRIVATE "${CMSIS}/Include" "${DEVICE}/Include")
 target_compile_definitions(mc02_merged PRIVATE STM32H723xx USE_PWR_LDO_SUPPLY HSE_VALUE=24000000U)
 target_compile_options(mc02_merged PRIVATE ${ARCH} -O2 -g3 -ffunction-sections -fdata-sections)
-set_source_files_properties(board.c arm.c arm_ik.c gimbal.c PROPERTIES COMPILE_OPTIONS
+set_source_files_properties(board.c arm.c arm_ik.c gimbal.c chassis.c PROPERTIES COMPILE_OPTIONS
     "-Wall;-Wextra;-Werror;-Wshadow;-Wdouble-promotion;-Wformat=2")
 target_link_options(mc02_merged PRIVATE ${ARCH} --specs=nano.specs -nostartfiles
     "-T${LDSCRIPT}" -Wl,--gc-sections,--fatal-warnings
